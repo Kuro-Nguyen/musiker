@@ -31,7 +31,9 @@ export async function GET(request: NextRequest) {
     }
 
     if (mode === "quiz" || type === "artist") {
-      const result = await searchArtistsForQuiz(query, limit);
+      const result = await searchArtistsForQuiz(query, limit, {
+        skipAudioHydration: mode === "quiz",
+      });
       return NextResponse.json({
         artists: result.artists,
         items: result.items,

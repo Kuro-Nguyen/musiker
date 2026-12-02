@@ -213,6 +213,10 @@ interface SpotifyTrackFull extends SpotifyTrackSimple {
 interface SpotifyAlbumFull extends SpotifyAlbumSimple {
   genres?: string[];
   popularity?: number;
+  external_ids?: {
+    upc?: string;
+    ean?: string;
+  };
   tracks?: {
     items?: SpotifyTrackSimple[];
   };
@@ -563,4 +567,125 @@ export async function getSpotifyAlbumDetails(
       album.external_urls?.spotify ??
       `https://open.spotify.com/album/${album.id}`,
   };
+}
+
+/**
+ * Resolve canonical Spotify artist + album/single UPC codes for previewable Apple Music lookup.
+ */
+export async function resolveSpotifyArtistUpcs(params: {
+  artistId?: string;
+  artistName: string;
+  maxReleases?: number;
+}): Promise<{
+  canonicalArtistName: string;
+  spotifyArtistId: string | null;
+  upcs: string[];
+}> {
+  const fallbackName = params.artistName.trim();
+  if (!fallbackName || !isSpotifyConfigured()) {
+    return {
+      canonicalArtistName: fallbackName,
+      spotifyArtistId: null,
+      upcs: [],
+    };
+  }
+
+  let spotifyArtistId: string | null = null;
+  let canonicalArtistName = fallbackName;
+
+  if (params.artistId?.startsWith("sp-artist-")) {
+    spotifyArtistId = params.artistId.replace(/^sp-artist-/, "");
+  } else {
+    const searchRes = await fetchSpotifyJson<SpotifySearchResponse>(
+      `/search?q=${encodeURIComponent(fallbackName)}&type=artist&limit=3`
+    );
+    const topMatch = searchRes?.artists?.items?.[0];
+    if (topMatch?.id) {
+      spotifyArtistId = topMatch.id;
+      canonicalArtistName = topMatch.name || fallbackName;
+    }
+  }
+
+  if (!spotifyArtistId) {
+    return {
+      canonicalArtistName,
+      spotifyArtistId: null,
+      upcs: [],
+    };
+  }
+
+  const releaseLimit = Math.max(1, Math.min(10, params.maxReleases ?? 10));
+  const albumsRes = await fetchSpotifyJson<{ items?: SpotifyAlbumSimple[] }>(
+    `/artists/${spotifyArtistId}/albums?include_groups=album,single&limit=${releaseLimit}`
+  );
+  const albumIds = (albumsRes?.items ?? [])
+    .map((a) => a.id)
+    .filter(Boolean)
+    .slice(0, releaseLimit);
+
+  if (albumIds.length === 0) {
+    return { canonicalArtistName, spotifyArtistId, upcs: [] };
+  }
+
+  const albumDetails = await Promise.allSettled(
+    albumIds.map((id) => fetchSpotifyJson<SpotifyAlbumFull>(`/albums/${id}`))
+  );
+
+  const upcs = Array.from(
+    new Set(
+      albumDetails
+        .map((res) =>
+          res.status === "fulfilled"
+            ? res.value?.external_ids?.upc ?? res.value?.external_ids?.ean
+            : undefined
+        )
+        .filter((u): u is string => Boolean(u && /^\d{8,15}$/.test(u.trim())))
+        .map((u) => u.trim())
+    )
+  );
+
+  return {
+    canonicalArtistName,
+    spotifyArtistId,
+    upcs,
+  };
+}
+
+/**
+ * Search Spotify albums for a query (e.g., year:2020 or year:2010-2019) and extract UPC barcodes.
+ */
+export async function resolveSpotifyQueryAlbumUpcs(
+  query: string,
+  limit = 8
+): Promise<string[]> {
+  const trimmed = query.trim();
+  if (!trimmed || !isSpotifyConfigured()) return [];
+
+  const safeLimit = Math.max(1, Math.min(10, limit));
+  const searchRes = await fetchSpotifyJson<SpotifySearchResponse>(
+    `/search?q=${encodeURIComponent(trimmed)}&type=album&limit=${safeLimit}`
+  );
+  const albumIds = (searchRes?.albums?.items ?? [])
+    .map((a) => a.id)
+    .filter(Boolean)
+    .slice(0, safeLimit);
+
+  if (albumIds.length === 0) return [];
+
+  const albumDetails = await Promise.allSettled(
+    albumIds.map((id) => fetchSpotifyJson<SpotifyAlbumFull>(`/albums/${id}`))
+  );
+
+  return Array.from(
+    new Set(
+      albumDetails
+        .map((res) =>
+          res.status === "fulfilled"
+            ? res.value?.external_ids?.upc ?? res.value?.external_ids?.ean
+            : undefined
+        )
+        .filter((u): u is string => Boolean(u && /^\d{8,15}$/.test(u.trim())))
+        .map((u) => u.trim())
+    )
+  );
 }

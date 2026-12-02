@@ -427,14 +427,19 @@ async function searchFallbackArtists(
 
     return { artists, items, provider: "deezer" };
   } catch {
-    const itunesRes = await searchItunesArtists(trimmed, limit);
-    return { ...itunesRes, provider: "itunes" };
+    try {
+      const itunesRes = await searchItunesArtists(trimmed, limit);
+      return { ...itunesRes, provider: "itunes" };
+    } catch {
+      return { artists: [], items: [], provider: "itunes" };
+    }
   }
 }
 
 export async function searchArtistsForQuiz(
   query: string,
-  limit = 8
+  limit = 8,
+  options?: { skipAudioHydration?: boolean }
 ): Promise<{
   artists: QuizArtistResult[];
   items: MusicResultItem[];
@@ -450,10 +455,40 @@ export async function searchArtistsForQuiz(
   }
 
   if (isSpotifyConfigured()) {
-    const [spotifyRes, baseRes] = await Promise.all([
+    if (options?.skipAudioHydration) {
+      const spotifyRes = await searchSpotifyArtists(trimmed, limit);
+      const dedupedArtists = mergeUniqueQuizArtists(
+        spotifyRes.artists,
+        [],
+        limit
+      );
+      if (dedupedArtists.length > 0 || spotifyRes.items.length > 0) {
+        return {
+          artists: dedupedArtists,
+          items: spotifyRes.items,
+          provider: "spotify",
+        };
+      }
+      return searchFallbackArtists(trimmed, limit);
+    }
+
+    const [spotifySettled, baseSettled] = await Promise.allSettled([
       searchSpotifyArtists(trimmed, limit),
       searchFallbackArtists(trimmed, limit),
     ]);
+    const spotifyRes =
+      spotifySettled.status === "fulfilled"
+        ? spotifySettled.value
+        : { artists: [], items: [] };
+    const baseRes =
+      baseSettled.status === "fulfilled"
+        ? baseSettled.value
+        : {
+            artists: [],
+            items: [],
+            provider: getProviderStatus().activeProvider,
+          };
+
     if (spotifyRes.artists.length > 0 || spotifyRes.items.length > 0) {
       const mergedItems = mergeUniqueMusicItems(
         spotifyRes.items,
@@ -560,11 +595,15 @@ async function searchFallbackEntities(
 
     return { items, provider: "deezer" };
   } catch {
-    const items =
-      type === "track"
-        ? await searchItunesTracks(trimmed, limit, options)
-        : await searchItunesAlbums(trimmed, limit, options);
-    return { items, provider: "itunes" };
+    try {
+      const items =
+        type === "track"
+          ? await searchItunesTracks(trimmed, limit, options)
+          : await searchItunesAlbums(trimmed, limit, options);
+      return { items, provider: "itunes" };
+    } catch {
+      return { items: [], provider: "itunes" };
+    }
   }
 }
 
@@ -590,10 +629,17 @@ export async function searchMusicEntities(
         ? searchSpotifyTracks(trimmed, limit, options?.offset ?? 0)
         : searchSpotifyAlbums(trimmed, limit, options?.offset ?? 0);
 
-    const [spotifyItems, baseRes] = await Promise.all([
+    const [spotifySettled, baseSettled] = await Promise.allSettled([
       spotifyPromise,
       searchFallbackEntities(trimmed, type, limit, options),
     ]);
+
+    const spotifyItems =
+      spotifySettled.status === "fulfilled" ? spotifySettled.value : [];
+    const baseRes =
+      baseSettled.status === "fulfilled"
+        ? baseSettled.value
+        : { items: [], provider: getProviderStatus().activeProvider };
 
     if (spotifyItems.length > 0) {
       const mergedItems = mergeUniqueMusicItems(

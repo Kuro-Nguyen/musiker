@@ -2,11 +2,15 @@
 
 import * as React from "react";
 import Image from "next/image";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
 import {
   Archive,
   CheckCircle2,
   ChevronDown,
+  Disc3,
+  Gamepad2,
   Lock,
   LogIn,
   LogOut,
@@ -33,6 +37,8 @@ export function Header({
   onQuizClick,
   onCrateClick,
 }: HeaderProps) {
+  const pathname = usePathname();
+  const isChallenge = pathname?.startsWith("/challenge") ?? false;
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = React.useState(false);
   const [userMenuOpen, setUserMenuOpen] = React.useState(false);
@@ -93,7 +99,11 @@ export function Header({
       <div className="mx-auto flex min-h-14 max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-1.5 sm:min-h-16 sm:px-6 lg:px-8">
         {/* Brand Identity */}
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-          <div className="flex items-center gap-2 sm:gap-2.5">
+          <Link
+            href="/"
+            aria-label={`${APP_NAME} — Trang chủ khám phá âm nhạc`}
+            className="flex items-center gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5500] sm:gap-2.5"
+          >
             <svg
               aria-hidden="true"
               viewBox="0 0 32 32"
@@ -134,7 +144,7 @@ export function Header({
             <span className="text-sm font-bold tracking-[0.12em] text-[var(--text-primary)] sm:text-base sm:tracking-[0.16em]">
               {APP_NAME}
             </span>
-          </div>
+          </Link>
           <span className="inline-flex shrink-0 items-center whitespace-nowrap border-l border-[var(--border-subtle)] pl-2 font-mono text-[10px] font-medium tracking-wider text-[var(--text-secondary)] sm:pl-2.5 sm:text-xs">
             by&nbsp;
             <span className="font-semibold text-[var(--text-primary)]">
@@ -142,6 +152,39 @@ export function Header({
             </span>
           </span>
         </div>
+
+        {/* Mode Switcher: Discovery <-> Music Challenge */}
+        <nav
+          aria-label="Chế độ chính"
+          className="order-3 grid w-full grid-cols-2 gap-1.5 border-t border-[var(--border-subtle)]/70 pt-2 lg:order-none lg:flex lg:w-auto lg:items-center lg:gap-1 lg:rounded-xl lg:border lg:border-[var(--border-subtle)] lg:bg-[var(--bg-primary)] lg:p-1 lg:pt-1"
+        >
+          <Link
+            href="/"
+            aria-current={!isChallenge ? "page" : undefined}
+            className={cn(
+              "touch-target inline-flex h-10 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors lg:h-8",
+              !isChallenge
+                ? "bg-[#FF5500] text-white shadow-xs"
+                : "text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+            )}
+          >
+            <Disc3 className="h-3.5 w-3.5 shrink-0" />
+            <span>Khám phá</span>
+          </Link>
+          <Link
+            href="/challenge"
+            aria-current={isChallenge ? "page" : undefined}
+            className={cn(
+              "touch-target inline-flex h-10 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors lg:h-8",
+              isChallenge
+                ? "bg-[#FF5500] text-white shadow-xs"
+                : "text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+            )}
+          >
+            <Gamepad2 className="h-3.5 w-3.5 shrink-0" />
+            <span>Đoán nhạc</span>
+          </Link>
+        </nav>
 
         {/* Right Controls */}
         <div className="flex items-center gap-1.5 sm:gap-2.5">

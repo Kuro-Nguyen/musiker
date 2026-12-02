@@ -182,3 +182,18 @@ input[type="range"].muziker-slider::-moz-range-thumb:hover {
   animation: muziker-eq-bar 0.66s ease-in-out 0.3s infinite;
 }
 
+@keyframes muziker-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.muziker-vinyl-spin {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: muziker-spin 6s linear infinite;
+  }
+}
+

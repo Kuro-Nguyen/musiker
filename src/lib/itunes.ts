@@ -818,3 +818,81 @@ export async function findItunesPreview(
   };
 }
 
+/**
+ * Batch-resolve Apple Music 30s previewable tracks using album/single UPC/EAN barcodes.
+ * Uses the unthrottled /lookup?upc=... endpoint so heavy searches never trip /search rate limits.
+ */
+export async function lookupItunesSongsByUpcs(
+  upcs: string[],
+  countries: string[] = ["US", "VN"]
+): Promise<MusicResultItem[]> {
+  const uniqueUpcs = Array.from(
+    new Set(
+      upcs
+        .map((u) => u.trim())
+        .filter((u) => /^\d{8,15}$/.test(u))
+    )
+  );
+  if (uniqueUpcs.length === 0) return [];
+
+  const chunks: string[][] = [];
+  for (let i = 0; i < uniqueUpcs.length; i += 12) {
+    chunks.push(uniqueUpcs.slice(i, i + 12));
+  }
+
+  const tasks: Array<
+    Promise<ItunesSearchResponse<ItunesRawCollection | ItunesRawTrack>>
+  > = [];
+  for (const country of countries) {
+    for (const chunk of chunks) {
+      tasks.push(
+        fetchItunesJson<
+          ItunesSearchResponse<ItunesRawCollection | ItunesRawTrack>
+        >(
+          `/lookup?upc=${chunk.join(",")}&entity=song&country=${encodeURIComponent(country)}&limit=200`
+        )
+      );
+    }
+  }
+
+  const settled = await Promise.allSettled(tasks);
+  const items: MusicResultItem[] = [];
+  const seenTrackIds = new Set<string>();
+
+  for (const res of settled) {
+    if (res.status !== "fulfilled") continue;
+    for (let i = 0; i < res.value.results.length; i += 1) {
+      const raw = res.value.results[i];
+      if ((raw as ItunesRawTrack).wrapperType !== "track") continue;
+      const track = raw as ItunesRawTrack;
+      if (!track.trackId || !track.trackName || !track.previewUrl) continue;
+
+      const id = String(track.trackId);
+      if (seenTrackIds.has(id)) continue;
+      seenTrackIds.add(id);
+
+      const rankScore = 910000 - Math.min(i, 40) * 5000;
+      const trackItem = mapItunesRawTrackToTrackItem(track, rankScore);
+
+      items.push({
+        id,
+        type: "track",
+        title: track.trackName,
+        subtitle: track.artistName ?? "Unknown Artist",
+        coverUrl: trackItem.coverUrl,
+        releaseYear: track.releaseDate ? track.releaseDate.slice(0, 4) : undefined,
+        genre: track.primaryGenreName,
+        popularityScore: Math.max(55, 92 - Math.min(i, 35)),
+        discoveryReason: "Bài hát trên Apple Music • Nghe thử 30s",
+        featuredTrack: trackItem,
+        externalUrl:
+          track.trackViewUrl ??
+          track.collectionViewUrl ??
+          "https://music.apple.com",
+      });
+    }
+  }
+
+  return items;
+}
+
