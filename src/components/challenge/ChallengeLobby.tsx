@@ -311,13 +311,31 @@ export function ChallengeLobby({
 
   const trimmedArtistQuery = artistQuery.trim();
   const isArtistSearchActive = trimmedArtistQuery.length > 0;
-  const presetArtists: ArtistSearchOption[] = PRESET_SEED_ARTISTS.map((a) => ({
-    id: a.id,
-    name: a.name,
-    pictureUrl: a.pictureUrl,
-    tag: a.tag,
-  }));
-  const displayedArtists = isArtistSearchActive ? artistResults : presetArtists;
+  const presetArtists = React.useMemo<ArtistSearchOption[]>(
+    () =>
+      PRESET_SEED_ARTISTS.map((a) => ({
+        id: a.id,
+        name: a.name,
+        pictureUrl: a.pictureUrl,
+        tag: a.tag,
+      })),
+    []
+  );
+  const displayedArtists = React.useMemo(
+    () => (isArtistSearchActive ? artistResults : presetArtists),
+    [isArtistSearchActive, artistResults, presetArtists]
+  );
+
+  const pickedArtistIndex = React.useMemo(() => {
+    const exactIdIdx = displayedArtists.findIndex(
+      (a) => a.id === selectedArtist.id
+    );
+    if (exactIdIdx >= 0) return exactIdIdx;
+    const targetName = selectedArtist.name.trim().toLowerCase();
+    return displayedArtists.findIndex(
+      (a) => a.name.trim().toLowerCase() === targetName
+    );
+  }, [displayedArtists, selectedArtist.id, selectedArtist.name]);
 
   const handleSelectTypedArtist = (name: string) => {
     const clean = name.trim();
@@ -699,13 +717,11 @@ export function ChallengeLobby({
                     </div>
                   ) : (
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                      {displayedArtists.map((artist) => {
-                        const isPicked =
-                          selectedArtist.name.toLowerCase() ===
-                          artist.name.toLowerCase();
+                      {displayedArtists.map((artist, idx) => {
+                        const isPicked = idx === pickedArtistIndex;
                         return (
                           <button
-                            key={`${artist.id}-${artist.name}`}
+                            key={`${artist.id}-${idx}`}
                             type="button"
                             aria-pressed={isPicked}
                             onClick={() => setSelectedArtist(artist)}

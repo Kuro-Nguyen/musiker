@@ -457,14 +457,18 @@ export async function searchArtistsForQuiz(
   if (isSpotifyConfigured()) {
     if (options?.skipAudioHydration) {
       const spotifyRes = await searchSpotifyArtists(trimmed, limit);
-      const dedupedArtists = mergeUniqueQuizArtists(
-        spotifyRes.artists,
-        [],
-        limit
-      );
-      if (dedupedArtists.length > 0 || spotifyRes.items.length > 0) {
+      // Keep distinct same-named artists selectable (only deduplicate by exact artist ID)
+      const seenIds = new Set<string>();
+      const uniqueByIdArtists = spotifyRes.artists
+        .filter((artist) => {
+          if (seenIds.has(artist.id)) return false;
+          seenIds.add(artist.id);
+          return true;
+        })
+        .slice(0, limit);
+      if (uniqueByIdArtists.length > 0 || spotifyRes.items.length > 0) {
         return {
-          artists: dedupedArtists,
+          artists: uniqueByIdArtists,
           items: spotifyRes.items,
           provider: "spotify",
         };

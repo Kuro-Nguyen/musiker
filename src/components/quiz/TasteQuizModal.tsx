@@ -476,10 +476,29 @@ export function TasteQuizModal({ onComplete }: TasteQuizModalProps) {
 
   const handleToggleSeedArtist = (artist: SeedArtist) => {
     setStepWarning(null);
+    const pool =
+      artistQuery.trim().length > 0 ? searchResults : PRESET_SEED_ARTISTS;
     setSeedArtists((prev) => {
-      const exists = prev.some((a) => a.id === artist.id || a.name === artist.name);
-      if (exists) {
-        return prev.filter((a) => a.id !== artist.id && a.name !== artist.name);
+      const exactMatch = prev.some((a) => a.id === artist.id);
+      const legacyNameMatch =
+        !exactMatch &&
+        prev.some(
+          (a) =>
+            a.name.trim().toLowerCase() === artist.name.trim().toLowerCase() &&
+            !pool.some((p) => p.id === a.id)
+        );
+      if (exactMatch || legacyNameMatch) {
+        return prev.filter((a) => {
+          if (a.id === artist.id) return false;
+          if (
+            legacyNameMatch &&
+            a.name.trim().toLowerCase() === artist.name.trim().toLowerCase() &&
+            !pool.some((p) => p.id === a.id)
+          ) {
+            return false;
+          }
+          return true;
+        });
       }
       if (prev.length >= 5) {
         setStepWarning("Bạn đã chọn đủ tối đa 5 nghệ sĩ hạt giống.");
@@ -551,7 +570,30 @@ export function TasteQuizModal({ onComplete }: TasteQuizModalProps) {
   const activeDimensionConfig = DIMENSION_STEPS.find((d) => d.step === step);
 
   const displayedArtistPool: Array<SeedArtist & { tag?: string }> =
-    artistQuery.trim().length > 0 ? searchResults : PRESET_SEED_ARTISTS;
+    React.useMemo(
+      () =>
+        artistQuery.trim().length > 0 ? searchResults : PRESET_SEED_ARTISTS,
+      [artistQuery, searchResults]
+    );
+
+  const selectedPoolIndexSet = React.useMemo(() => {
+    const indices = new Set<number>();
+    for (const seed of seedArtists) {
+      const exactIdx = displayedArtistPool.findIndex((p) => p.id === seed.id);
+      if (exactIdx >= 0) {
+        indices.add(exactIdx);
+        continue;
+      }
+      const targetName = seed.name.trim().toLowerCase();
+      const firstNameIdx = displayedArtistPool.findIndex(
+        (p) => p.name.trim().toLowerCase() === targetName
+      );
+      if (firstNameIdx >= 0) {
+        indices.add(firstNameIdx);
+      }
+    }
+    return indices;
+  }, [displayedArtistPool, seedArtists]);
 
   return (
     <AnimatePresence>
@@ -725,13 +767,11 @@ export function TasteQuizModal({ onComplete }: TasteQuizModalProps) {
                           </div>
                         ) : (
                           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                            {displayedArtistPool.map((artist) => {
-                              const selected = seedArtists.some(
-                                (s) => s.id === artist.id || s.name === artist.name
-                              );
+                            {displayedArtistPool.map((artist, idx) => {
+                              const selected = selectedPoolIndexSet.has(idx);
                               return (
                                 <button
-                                  key={artist.id}
+                                  key={`${artist.id}-${idx}`}
                                   type="button"
                                   onClick={() => handleToggleSeedArtist(artist)}
                                   className={cn(

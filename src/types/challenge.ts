@@ -94,6 +94,10 @@ export function buildChallengeModeKey(config: ChallengeConfig): string {
     return "random";
   }
   if (config.curatedCategory === "artist" && config.artist?.name) {
+    const artistId = config.artist.id?.trim();
+    if (artistId && !artistId.startsWith("custom-")) {
+      return `artist:${artistId}:${normalizeModeKeyPart(config.artist.name)}`;
+    }
     return `artist:${normalizeModeKeyPart(config.artist.name)}`;
   }
   if (config.curatedCategory === "genre" && config.genre?.id) {
